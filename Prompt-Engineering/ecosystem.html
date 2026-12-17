@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2D Экосистема: Хищники Живы</title>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, sans-serif; background: #0a0e14; color: #fff; user-select: none; }
+
+    #game-canvas { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; display: block; cursor: crosshair; }
+
+    .ui-panel {
+        position: absolute; z-index: 10; background: rgba(30, 39, 46, 0.9);
+        backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 12px; padding: 15px; box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        display: flex; flex-direction: column;
+    }
+
+    #left-panel { top: 20px; left: 20px; width: 260px; max-height: calc(100vh - 40px); overflow-y: auto; }
+    #right-panel { top: 20px; right: 20px; width: 280px; max-height: calc(100vh - 40px); overflow-y: auto; }
+    #bottom-panel { bottom: 170px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; flex-direction: row; }
+
+    #climate-panel {
+        position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+        background: rgba(30, 39, 46, 0.95); border-radius: 50px;
+        padding: 10px 30px; z-index: 15; display: flex; align-items: center; gap: 20px;
+        border: 2px solid rgba(255,255,255,0.1); box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+    }
+    .climate-item { display: flex; flex-direction: column; align-items: center; }
+    .climate-label { font-size: 10px; color: #95a5a6; text-transform: uppercase; }
+    .climate-value { font-size: 24px; font-weight: bold; font-family: monospace; }
+    .season-icon { font-size: 34px; line-height: 1.1; }
+
+    .temp-hot { color: #e74c3c; text-shadow: 0 0 10px rgba(231, 76, 60, 0.5); }
+    .temp-cold { color: #3498db; text-shadow: 0 0 10px rgba(52, 152, 219, 0.5); }
+    .temp-normal { color: #2ecc71; }
+
+    #forecast-panel {
+        position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+        width: 90%; max-width: 1000px; background: rgba(30, 39, 46, 0.95);
+        border-radius: 12px; padding: 10px 20px; z-index: 10;
+        border: 1px solid rgba(52, 152, 219, 0.3); box-shadow: 0 -5px 20px rgba(0,0,0,0.5);
+        display: grid; grid-template-columns: 1fr 2fr; gap: 20px;
+    }
+    .forecast-header { display: flex; flex-direction: column; justify-content: center; }
+    .forecast-header h2 { margin: 0; font-size: 16px; color: #3498db; border: none; padding: 0; }
+    .forecast-header p { margin: 5px 0 0 0; font-size: 11px; color: #95a5a6; }
+
+    .forecast-timeline { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; }
+    .forecast-card { background: rgba(44, 62, 80, 0.6); border-radius: 8px; padding: 10px; border-left: 3px solid #3498db; }
+    .forecast-card.month { border-left-color: #e67e22; }
+    .forecast-card.year { border-left-color: #c0392b; }
+
+    .fc-title { font-size: 11px; color: #bdc3c7; text-transform: uppercase; margin-bottom: 5px; }
+    .fc-data { display: flex; flex-direction: column; gap: 2px; }
+    .fc-row { display: flex; justify-content: space-between; font-size: 12px; font-family: monospace; }
+
+    .val-zero { color: #e74c3c !important; font-weight: bold; text-shadow: 0 0 8px rgba(231, 76, 60, 0.8); animation: pulse-red 1.5s infinite; }
+    .fc-warn { color: #e74c3c; font-weight: bold; }
+    .age-indicator { font-size: 10px; color: #95a5a6; text-align: right; margin-top: 2px; }
+
+    @keyframes pulse-red { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+
+    h2 { margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #bdc3c7; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; }
+
+    button {
+        padding: 10px; background: rgba(52, 73, 94, 0.8); color: #fff; border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600;
+        transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    button:hover { background: rgba(52, 152, 219, 0.8); border-color: #3498db; transform: translateY(-2px); }
+    button.active { background: #3498db; border-color: #2980b9; box-shadow: 0 0 10px #3498db; }
+
+    .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+    .tool-grid button { flex-direction: column; gap: 4px; font-size: 11px; height: 65px; padding: 5px; }
+    .tool-grid button .icon { font-size: 22px; }
+    .scenario-btn { margin-bottom: 5px; font-size: 12px; }
+
+    .params-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 12px; }
+    .params-table th { text-align: left; padding: 5px; color: #95a5a6; font-weight: normal; border-bottom: 1px solid #34495e; }
+    .params-table td { padding: 5px; border-bottom: 1px solid #2c3e50; }
+    .val-start { color: #7f8c8d; font-family: monospace; }
+    .val-current { font-weight: bold; font-family: monospace; font-size: 14px; transition: color 0.3s; }
+
+    .val-up { color: #2ecc71 !important; text-shadow: 0 0 5px #2ecc71; }
+    .val-down { color: #e74c3c !important; text-shadow: 0 0 5px #e74c3c; }
+
+    #mini-chart-container { height: 80px; background: #1a252f; border-radius: 8px; margin-top: 10px; position: relative; border: 1px solid rgba(255,255,255,0.1); }
+    #miniChart { width: 100%; height: 100%; }
+
+    #analytics-modal {
+        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        width: 80vw; max-width: 800px; height: 60vh;
+        background: rgba(30, 39, 46, 0.98); backdrop-filter: blur(15px);
+        border: 1px solid rgba(255,255,255,0.2); border-radius: 16px;
+        z-index: 100; display: none; flex-direction: column; padding: 20px;
+        box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+    }
+    #big-chart-container { flex-grow: 1; position: relative; background: #1a252f; border-radius: 8px; }
+    #bigChart { width: 100%; height: 100%; }
+    .close-btn { position: absolute; top: 15px; right: 15px; cursor: pointer; font-size: 24px; color: #e74c3c; background: none; border: none; padding: 5px; }
+
+    #status-bar { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); z-index: 10; font-size: 14px; font-weight: bold; text-shadow: 0 2px 4px #000; color: #fff; opacity: 0.85; }
+    .weather-normal { color: #fff; } .weather-rain { color: #3498db; } .weather-drought { color: #e67e22; }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #2c3e50; }
+    ::-webkit-scrollbar-thumb { background: #3498db; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<div id="climate-panel">
+    <div class="climate-item">
+        <span class="climate-label">Сезон</span>
+        <span class="climate-value season-icon" id="ui-season-icon">🌱</span>
+    </div>
+    <div class="climate-item" style="border-left: 1px solid rgba(255,255,255,0.2); padding-left: 20px;">
+        <span class="climate-label">Температура</span>
+        <span class="climate-value temp-normal" id="ui-temp">+20°C</span>
+    </div>
+    <div class="climate-item" style="border-left: 1px solid rgba(255,255,255,0.2); padding-left: 20px;">
+        <span class="climate-label">День</span>
+        <span class="climate-value" id="ui-day">1</span>
+    </div>
+</div>
+
+<div id="status-bar" class="weather-normal">Погода: Ясно</div>
+
+<div id="analytics-modal">
+    <button class="close-btn" onclick="toggleAnalytics()">✖</button>
+    <h2>📈 Динамика популяций (Большой график)</h2>
+    <div id="big-chart-container"><canvas id="bigChart"></canvas></div>
+</div>
+
+<div id="left-panel" class="ui-panel">
+    <h2>Сценарии</h2>
+    <button class="scenario-btn" onclick="loadScenario('mega')">🔥 МЕГА-ПОПУЛЯЦИЯ</button>
+    <button class="scenario-btn" onclick="loadScenario('valley')">🌱 Долина (Баланс)</button>
+    <button class="scenario-btn" onclick="loadScenario('desert')">🏜 Пустошь (Засуха)</button>
+
+    <h2 style="margin-top: 15px;">Создать объект</h2>
+    <div class="tool-grid">
+        <button class="tool-btn active" onclick="setTool('grass')" id="btn-grass"><span class="icon">🌿</span>Трава</button>
+        <button class="tool-btn" onclick="setTool('herbivore')" id="btn-herbivore"><span class="icon">🐰</span>Заяц</button>
+        <button class="tool-btn" onclick="setTool('deer')" id="btn-deer"><span class="icon">🦌</span>Олень</button>
+        <button class="tool-btn" onclick="setTool('predator')" id="btn-predator"><span class="icon">🐺</span>Волк</button>
+        <button class="tool-btn" onclick="setTool('bear')" id="btn-bear"><span class="icon">🐻</span>Медведь</button>
+        <button class="tool-btn" onclick="setTool('water')" id="btn-water"><span class="icon">💧</span>Вода</button>
+    </div>
+</div>
+
+<div id="right-panel" class="ui-panel">
+    <h2>Параметры</h2>
+    <table class="params-table">
+        <thead><tr><th>Вид</th><th>Старт</th><th>Сейчас</th></tr></thead>
+        <tbody>
+            <tr><td>🌿 Трава</td><td class="val-start" id="start-grass">0</td><td class="val-current" id="ui-grass">0</td></tr>
+            <tr><td>🐰 Зайцы</td><td class="val-start" id="start-herb">0</td><td class="val-current" id="ui-herb">0</td></tr>
+            <tr><td>🦌 Олени</td><td class="val-start" id="start-deer">0</td><td class="val-current" id="ui-deer">0</td></tr>
+            <tr><td>🐺 Волки</td><td class="val-start" id="start-pred">0</td><td class="val-current" id="ui-pred">0</td></tr>
+            <tr><td>🐻 Медведи</td><td class="val-start" id="start-bear">0</td><td class="val-current" id="ui-bear">0</td></tr>
+            <tr><td>💧 Вода</td><td class="val-start" id="start-water">0</td><td class="val-current" id="ui-water">0</td></tr>
+        </tbody>
+    </table>
+
+    <div id="avg-age-display" class="age-indicator">Средний возраст: 0</div>
+
+    <h2 style="margin-top: 10px;">Мини-график</h2>
+    <div id="mini-chart-container"><canvas id="miniChart"></canvas></div>
+    <button onclick="toggleAnalytics()" style="margin-top: 10px; width: 100%; background: #8e44ad;">🔍 Аналитика</button>
+</div>
+
+<div id="bottom-panel" class="ui-panel">
+    <button onclick="togglePause()" id="btn-pause" style="width: auto; padding: 10px 20px;">⏸ Пауза</button>
+    <button onclick="toggleRain()" id="btn-rain" style="width: auto; padding: 10px 20px;">🌧 Дождь</button>
+    <button onclick="toggleDrought()" id="btn-drought" style="width: auto; padding: 10px 20px;">☀️ Засуха</button>
+    <button onclick="resetGame()" style="width: auto; padding: 10px 20px; background: #c0392b;">🔄 Сброс</button>
+</div>
+
+<div id="forecast-panel">
+    <div class="forecast-header">
+        <h2>🔮 Прогноз экосистемы</h2>
+        <p>Математическая экстраполяция</p>
+    </div>
+    <div class="forecast-timeline">
+        <div class="forecast-card"><div class="fc-title">Через 1 день</div><div class="fc-data" id="forecast-1d"></div></div>
+        <div class="forecast-card month"><div class="fc-title">Через 1 месяц</div><div class="fc-data" id="forecast-1m"></div></div>
+        <div class="forecast-card year"><div class="fc-title">Через 1 год</div><div class="fc-data" id="forecast-1y"></div></div>
+    </div>
+</div>
+
+<script>
+
+const CONFIG = {
+    mapSize: 100,
+    maxGrass: 0.6,
+    metabHerb: 0.01, metabDeer: 0.02, metabPred: 0.03, metabBear: 0.05,
+    energyGrass: 40, energyHerb: 80, energyDeer: 150, energyPred: 200,
+    speedHerb: 1.0, speedDeer: 1.2, speedPred: 1.8, speedBear: 0.8,
+    growthRate: 0.15,
+    appetite: 1.0,
+    maxAgeHerb: 800, maxAgeDeer: 1000, maxAgePred: 1200, maxAgeBear: 1800,
+    reproAgeMin: 30,
+    reproChance: 0.02,
+    seasonDuration: 150,
+    baseTemp: 20
+};
+
+const SEASON_TEMPS  = [15, 25, 10, -5];
+const SEASON_ICONS  = ['🌱', '☀️', '🍂', '❄️'];
+const SEASON_GROUND = ['#2ecc71', '#27ae60', '#9b59b6', '#ecf0f1'];
+
+
+let world, history, startValues, prevValues;
+let currentTool = 'grass';
+
+function initWorld() {
+    world = {
+        grass: new Map(),           
+        herbivores: [], deer: [], predators: [], bears: [], water: [],
+        isPaused: false, tick: 0, weather: 'normal', season: 0, temp: 20
+    };
+    history     = { grass: [], herb: [], deer: [], pred: [], bear: [], maxHistory: 100 };
+    startValues = { grass: 0, herb: 0, deer: 0, pred: 0, bear: 0, water: 0 };
+    prevValues  = { grass: 0, herb: 0, deer: 0, pred: 0, bear: 0, water: 0 };
+}
+initWorld();
+
+
+const canvas = document.getElementById('game-canvas');
+const ctx    = canvas.getContext('2d');
+let dpr = Math.min(window.devicePixelRatio || 1, 2);
+let cw = 0, ch = 0, cellSize = 8, offsetX = 0, offsetY = 0;
+
+function resizeCanvas() {
+    cw = window.innerWidth;
+    ch = window.innerHeight;
+    canvas.width  = Math.floor(cw * dpr);
+    canvas.height = Math.floor(ch * dpr);
+    canvas.style.width  = cw + 'px';
+    canvas.style.height = ch + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    computeView();
+    drawChart('miniChart', false);
+    if (document.getElementById('analytics-modal').style.display === 'flex') drawChart('bigChart', true);
+}
+
+function computeView() {
+    const mapPx = Math.min(cw, ch) * 0.92;
+    cellSize = mapPx / CONFIG.mapSize;
+    offsetX  = (cw - cellSize * CONFIG.mapSize) / 2;
+    offsetY  = (ch - cellSize * CONFIG.mapSize) / 2;
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+
+function spawn(type, gx, gy, age = 0) {
+    gx = Math.floor(gx); gy = Math.floor(gy);
+    if (gx < 0 || gx >= CONFIG.mapSize || gy < 0 || gy >= CONFIG.mapSize) return false;
+
+    if (type === 'grass') {
+        if (world.grass.size >= CONFIG.mapSize * CONFIG.mapSize * CONFIG.maxGrass) return false;
+        const key = gx + ',' + gy;
+        if (world.grass.has(key)) return false;
+        world.grass.set(key, { x: gx, y: gy });
+        return true;
+    }
+    if (type === 'water') {
+        if (world.water.some(w => Math.round(w.x) === gx && Math.round(w.y) === gy)) return false;
+        world.water.push({ x: gx, y: gy });
+        return true;
+    }
+
+    if (world.water.some(w => Math.round(w.x) === gx && Math.round(w.y) === gy)) return false;
+
+    if (type === 'herbivore') {
+        world.herbivores.push({ x: gx, y: gy, energy: 60, age, maxAge: CONFIG.maxAgeHerb, dead: false });
+        return true;
+    }
+    if (type === 'deer') {
+        world.deer.push({ x: gx, y: gy, energy: 100, age, maxAge: CONFIG.maxAgeDeer, dead: false });
+        return true;
+    }
+    if (type === 'predator') {
+        world.predators.push({ x: gx, y: gy, energy: 150, age, maxAge: CONFIG.maxAgePred, dead: false });
+        return true;
+    }
+    if (type === 'bear') {
+        world.bears.push({ x: gx, y: gy, energy: 250, age, maxAge: CONFIG.maxAgeBear, dead: false });
+        return true;
+    }
+    return false;
+}
+
+function eatGrass(x, y) {
+    const key = Math.round(x) + ',' + Math.round(y);
+    if (world.grass.has(key)) { world.grass.delete(key); return true; }
+    return false;
+}
+
+
+function updateClimate() {
+    const idx = Math.floor(world.tick / CONFIG.seasonDuration) % 4;
+    world.season = idx;
+    const base = SEASON_TEMPS[idx];
+    const noise = Math.sin(world.tick * 0.1) * 3;
+    world.temp = base + noise;
+
+    document.getElementById('ui-season-icon').textContent = SEASON_ICONS[idx];
+    const tempEl = document.getElementById('ui-temp');
+    tempEl.textContent = (world.temp > 0 ? '+' : '') + Math.round(world.temp) + '°C';
+    document.getElementById('ui-day').textContent = Math.floor(world.tick / 24) + 1;
+
+    if (world.temp > 30)      tempEl.className = 'climate-value temp-hot';
+    else if (world.temp < 0)  tempEl.className = 'climate-value temp-cold';
+    else                      tempEl.className = 'climate-value temp-normal';
+}
+
+function getGroundColor() {
+    if (world.weather === 'drought') return '#a3813a';
+    if (world.weather === 'rain')    return '#1f6b3f';
+    return SEASON_GROUND[world.season];
+}
+
+
+function update() {
+    if (world.isPaused) return;
+    world.tick++;
+    updateClimate();
+
+    let tempMod = 1.0;
+    if (world.temp > 30) tempMod = 0.8;
+    if (world.temp < 0)  tempMod = 0.3;
+
+    let growthChance = CONFIG.growthRate * tempMod;
+    if (world.weather === 'rain') growthChance *= 3;
+    if (world.weather === 'drought') growthChance *= 0.35;
+
+    for (let i = 0; i < 10; i++) {
+        if (Math.random() < growthChance) {
+            spawn('grass', Math.random() * CONFIG.mapSize, Math.random() * CONFIG.mapSize);
+        }
+    }
+
+    updateHerbivores();
+    updateDeer();
+    updatePredators();
+    updateBears();
+
+    updateUI();
+    updateHistory();
+    updateForecast();
+}
+
+
+function updateHerbivores() {
+    const births = [];
+    const survivors = [];
+
+    for (const h of world.herbivores) {
+        h.energy -= CONFIG.metabHerb;
+        h.age++;
+        if (h.age > h.maxAge && Math.random() < 0.05) h.dead = true;
+
+        if (eatGrass(h.x, h.y)) {
+            h.energy += CONFIG.energyGrass;
+        } else {
+            h.x += (Math.random() - 0.5) * CONFIG.speedHerb;
+            h.y += (Math.random() - 0.5) * CONFIG.speedHerb;
+        }
+        h.x = Math.max(0, Math.min(CONFIG.mapSize - 1, h.x));
+        h.y = Math.max(0, Math.min(CONFIG.mapSize - 1, h.y));
+
+        if (h.age > CONFIG.reproAgeMin && h.energy > 80 && Math.random() < CONFIG.reproChance) {
+            h.energy -= 30;
+            births.push({ type: 'herbivore', x: h.x + (Math.random() - 0.5), y: h.y + (Math.random() - 0.5) });
+        }
+        if (h.energy > 0 && !h.dead) survivors.push(h);
+    }
+
+    world.herbivores = survivors;
+    births.forEach(b => spawn(b.type, b.x, b.y, 0));
+}
+
+
+function updateDeer() {
+    const births = [];
+    const survivors = [];
+
+    for (const d of world.deer) {
+        d.energy -= CONFIG.metabDeer;
+        d.age++;
+        if (d.age > d.maxAge && Math.random() < 0.05) d.dead = true;
+
+        if (eatGrass(d.x, d.y)) {
+            d.energy += CONFIG.energyGrass;
+        } else {
+            d.x += (Math.random() - 0.5) * CONFIG.speedDeer;
+            d.y += (Math.random() - 0.5) * CONFIG.speedDeer;
+        }
+        d.x = Math.max(0, Math.min(CONFIG.mapSize - 1, d.x));
+        d.y = Math.max(0, Math.min(CONFIG.mapSize - 1, d.y));
+
+        if (d.age > CONFIG.reproAgeMin && d.energy > 120 && Math.random() < CONFIG.reproChance) {
+            d.energy -= 50;
+            births.push({ type: 'deer', x: d.x + (Math.random() - 0.5), y: d.y + (Math.random() - 0.5) });
+        }
+        if (d.energy > 0 && !d.dead) survivors.push(d);
+    }
+
+    world.deer = survivors;
+    births.forEach(b => spawn(b.type, b.x, b.y, 0));
+}
+
+
+function updatePredators() {
+    const births = [];
+    const survivors = [];
+    const aliveHerb = world.herbivores;
+    const aliveDeer = world.deer;
+
+    for (const p of world.predators) {
+        p.energy -= CONFIG.metabPred * CONFIG.appetite;
+        p.age++;
+        if (p.age > p.maxAge && Math.random() < 0.05) p.dead = true;
+
+        let moved = false;
+        if (p.energy < 150) {
+            let target = null, targetType = null, minDist = 12;
+            for (const h of aliveHerb) {
+                if (h.dead) continue;
+                const d = Math.hypot(p.x - h.x, p.y - h.y);
+                if (d < minDist) { minDist = d; target = h; targetType = 'herb'; }
+            }
+            for (const d of aliveDeer) {
+                if (d.dead) continue;
+                const dd = Math.hypot(p.x - d.x, p.y - d.y);
+                if (dd < minDist) { minDist = dd; target = d; targetType = 'deer'; }
+            }
+            if (target) {
+                const dx = target.x - p.x, dy = target.y - p.y;
+                const len = Math.hypot(dx, dy);
+                if (len > 0.5) {
+                    p.x += (dx / len) * CONFIG.speedPred;
+                    p.y += (dy / len) * CONFIG.speedPred;
+                    moved = true;
+                } else {
+                    target.dead = true;
+                    p.energy += targetType === 'herb' ? CONFIG.energyHerb : CONFIG.energyDeer;
+                }
+            }
+        }
+        if (!moved) {
+            p.x += (Math.random() - 0.5) * CONFIG.speedPred;
+            p.y += (Math.random() - 0.5) * CONFIG.speedPred;
+        }
+
+        p.x = Math.max(0, Math.min(CONFIG.mapSize - 1, p.x));
+        p.y = Math.max(0, Math.min(CONFIG.mapSize - 1, p.y));
+
+        if (p.age > CONFIG.reproAgeMin && p.energy > 250 && Math.random() < CONFIG.reproChance) {
+            p.energy -= 100;
+            births.push({ type: 'predator', x: p.x + (Math.random() - 0.5), y: p.y + (Math.random() - 0.5) });
+        }
+        if (p.energy > 0 && !p.dead) survivors.push(p);
+    }
+
+    world.predators = survivors;
+    births.forEach(b => spawn(b.type, b.x, b.y, 0));
+}
+
+
+function updateBears() {
+    const births = [];
+    const survivors = [];
+
+    for (const b of world.bears) {
+        b.energy -= CONFIG.metabBear * CONFIG.appetite;
+        b.age++;
+        if (b.age > b.maxAge && Math.random() < 0.02) b.dead = true;
+
+        let moved = false;
+        if (b.energy < 250) {
+            let target = null, targetType = null, minDist = 10;
+            const check = (arr, type) => {
+                for (const t of arr) {
+                    if (t.dead) continue;
+                    const d = Math.hypot(b.x - t.x, b.y - t.y);
+                    if (d < minDist) { minDist = d; target = t; targetType = type; }
+                }
+            };
+            check(world.herbivores, 'herb');
+            check(world.deer, 'deer');
+            check(world.predators, 'pred');
+
+            if (target) {
+                const dx = target.x - b.x, dy = target.y - b.y;
+                const len = Math.hypot(dx, dy);
+                if (len > 0.8) {
+                    b.x += (dx / len) * CONFIG.speedBear;
+                    b.y += (dy / len) * CONFIG.speedBear;
+                    moved = true;
+                } else {
+                    target.dead = true;
+                    b.energy += targetType === 'herb' ? CONFIG.energyHerb
+                              : targetType === 'deer' ? CONFIG.energyDeer
+                              : CONFIG.energyPred;
+                }
+            }
+        }
+        if (!moved) {
+            b.x += (Math.random() - 0.5) * CONFIG.speedBear;
+            b.y += (Math.random() - 0.5) * CONFIG.speedBear;
+        }
+
+        b.x = Math.max(0, Math.min(CONFIG.mapSize - 1, b.x));
+        b.y = Math.max(0, Math.min(CONFIG.mapSize - 1, b.y));
+
+        if (b.age > CONFIG.reproAgeMin && b.energy > 400 && Math.random() < CONFIG.reproChance) {
+            b.energy -= 200;
+            births.push({ type: 'bear', x: b.x + (Math.random() - 0.5), y: b.y + (Math.random() - 0.5) });
+        }
+        if (b.energy > 0 && !b.dead) survivors.push(b);
+    }
+
+    world.bears = survivors;
+    births.forEach(b => spawn(b.type, b.x, b.y, 0));
+}
+
+
+function updateForecast() {
+    const lookback = 10;
+    if (history.herb.length < lookback) return;
+
+    const trend = arr => {
+        const recent = arr.slice(-lookback);
+        return (recent[recent.length - 1] - recent[0]) / lookback;
+    };
+
+    const trends = {
+        herb: trend(history.herb), deer: trend(history.deer),
+        pred: trend(history.pred), bear: trend(history.bear)
+    };
+    const current = {
+        herb: world.herbivores.length, deer: world.deer.length,
+        pred: world.predators.length, bear: world.bears.length
+    };
+    const periods = [
+        { id: 'forecast-1d', ticks: 24 },
+        { id: 'forecast-1m', ticks: 720 },
+        { id: 'forecast-1y', ticks: 8760 }
+    ];
+
+    periods.forEach(p => {
+        const el = document.getElementById(p.id);
+        let html = '';
+        const species = [
+            { key: 'herb', name: '🐰' }, { key: 'deer', name: '🦌' },
+            { key: 'pred', name: '🐺' }, { key: 'bear', name: '🐻' }
+        ];
+        species.forEach(s => {
+            let predicted = current[s.key] + trends[s.key] * p.ticks;
+            predicted = Math.max(0, Math.round(predicted));
+            let cls = '', suffix = '';
+            if (predicted === 0) {
+                cls = 'val-zero';
+                if (current[s.key] > 0) suffix = ' (вымирание)';
+            } else if (predicted > current[s.key] * 2 && predicted > 50) {
+                cls = 'fc-warn'; suffix = ' (перенаселение)';
+            }
+            html += `<div class="fc-row"><span>${s.name}</span><span class="${cls}">${predicted}${suffix}</span></div>`;
+        });
+        el.innerHTML = html;
+    });
+}
+
+
+function updateUI() {
+    const current = {
+        grass: world.grass.size,
+        herb: world.herbivores.length,
+        deer: world.deer.length,
+        pred: world.predators.length,
+        bear: world.bears.length,
+        water: world.water.length
+    };
+
+    ['grass', 'herb', 'deer', 'pred', 'bear', 'water'].forEach(key => {
+        const startEl = document.getElementById(`start-${key}`);
+        const curEl   = document.getElementById(`ui-${key}`);
+        if (startEl.textContent === '0' && startValues[key] > 0) startEl.textContent = startValues[key];
+        curEl.textContent = current[key];
+
+        if (current[key] === 0) {
+            curEl.classList.add('val-zero');
+        } else {
+            curEl.classList.remove('val-zero');
+            if (current[key] > prevValues[key]) {
+                curEl.classList.add('val-up');
+                setTimeout(() => curEl.classList.remove('val-up'), 300);
+            } else if (current[key] < prevValues[key]) {
+                curEl.classList.add('val-down');
+                setTimeout(() => curEl.classList.remove('val-down'), 300);
+            }
+        }
+        prevValues[key] = current[key];
+    });
+
+    const all = world.herbivores.concat(world.deer, world.predators, world.bears);
+    const avgEl = document.getElementById('avg-age-display');
+    if (all.length > 0) {
+        const total = all.reduce((s, a) => s + a.age, 0);
+        avgEl.textContent = `Средний возраст: ${Math.round(total / all.length)} тиков`;
+    } else {
+        avgEl.textContent = 'Средний возраст: 0';
+    }
+}
+
+
+function updateHistory() {
+    history.grass.push(world.grass.size);
+    history.herb.push(world.herbivores.length);
+    history.deer.push(world.deer.length);
+    history.pred.push(world.predators.length);
+    history.bear.push(world.bears.length);
+    if (history.grass.length > history.maxHistory) {
+        history.grass.shift(); history.herb.shift(); history.deer.shift();
+        history.pred.shift();  history.bear.shift();
+    }
+    drawChart('miniChart', false);
+    if (document.getElementById('analytics-modal').style.display === 'flex') {
+        drawChart('bigChart', true);
+    }
+}
+
+function drawChart(canvasId, isBig) {
+    const cnv = document.getElementById(canvasId);
+    const c = cnv.getContext('2d');
+    const rect = cnv.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    cnv.width  = Math.floor(rect.width * 2);
+    cnv.height = Math.floor(rect.height * 2);
+    c.setTransform(2, 0, 0, 2, 0, 0);
+    c.clearRect(0, 0, rect.width, rect.height);
+
+    const maxVal = Math.max(
+        ...history.herb, ...history.deer, ...history.pred, ...history.bear,
+        10
+    );
+
+    const drawLine = (data, color, width) => {
+        if (data.length < 2) return;
+        c.beginPath();
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.lineJoin = 'round';
+        const stepX = rect.width / (history.maxHistory - 1);
+        data.forEach((val, i) => {
+            const x = i * stepX;
+            const y = rect.height - (val / maxVal * rect.height) - 2;
+            if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        });
+        c.stroke();
+    };
+
+    drawLine(history.herb, '#f1c40f', isBig ? 3 : 2);
+    drawLine(history.deer, '#d35400', isBig ? 3 : 2);
+    drawLine(history.pred, '#e74c3c', isBig ? 3 : 2);
+    drawLine(history.bear, '#8e44ad', isBig ? 3 : 2);
+}
+
+function toggleAnalytics() {
+    const m = document.getElementById('analytics-modal');
+    if (m.style.display === 'flex') m.style.display = 'none';
+    else { m.style.display = 'flex'; drawChart('bigChart', true); }
+}
+
+
+function toggleRain() {
+    if (world.weather === 'rain') {
+        world.weather = 'normal';
+        document.getElementById('btn-rain').classList.remove('active');
+        document.getElementById('status-bar').textContent = 'Погода: Ясно';
+        document.getElementById('status-bar').className = 'weather-normal';
+    } else {
+        world.weather = 'rain';
+        document.getElementById('btn-rain').classList.add('active');
+        document.getElementById('btn-drought').classList.remove('active');
+        document.getElementById('status-bar').textContent = 'Погода: Дождь';
+        document.getElementById('status-bar').className = 'weather-rain';
+        initRain();
+    }
+}
+
+function toggleDrought() {
+    if (world.weather === 'drought') {
+        world.weather = 'normal';
+        document.getElementById('btn-drought').classList.remove('active');
+        document.getElementById('status-bar').textContent = 'Погода: Ясно';
+        document.getElementById('status-bar').className = 'weather-normal';
+    } else {
+        world.weather = 'drought';
+        world.water = []; 
+        document.getElementById('btn-drought').classList.add('active');
+        document.getElementById('btn-rain').classList.remove('active');
+        document.getElementById('status-bar').textContent = 'Погода: Засуха';
+        document.getElementById('status-bar').className = 'weather-drought';
+    }
+}
+
+
+function setTool(tool) {
+    currentTool = tool;
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    const btn = document.getElementById(`btn-${tool}`);
+    if (btn) btn.classList.add('active');
+}
+
+function togglePause() {
+    world.isPaused = !world.isPaused;
+    document.getElementById('btn-pause').textContent = world.isPaused ? '▶ Старт' : '⏸ Пауза';
+    document.getElementById('btn-pause').classList.toggle('active');
+}
+
+
+function loadScenario(type) {
+    initWorld();
+
+    let counts = { grass: 0, herb: 0, deer: 0, pred: 0, bear: 0, water: 0 };
+    if (type === 'mega') {
+        counts = { grass: 2500, herb: 1000, deer: 500, pred: 50, bear: 10, water: 400 };
+    } else if (type === 'valley') {
+        counts = { grass: 500, herb: 50, deer: 20, pred: 10, bear: 2, water: 100 };
+    } else if (type === 'desert') {
+        counts = { grass: 100, herb: 10, deer: 5, pred: 3, bear: 0, water: 20 };
+    }
+
+    for (let i = 0; i < counts.grass; i++) spawn('grass', Math.random()*CONFIG.mapSize, Math.random()*CONFIG.mapSize);
+    for (let i = 0; i < counts.water; i++) spawn('water', Math.floor(Math.random()*CONFIG.mapSize), Math.floor(Math.random()*CONFIG.mapSize));
+    for (let i = 0; i < counts.herb; i++) spawn('herbivore', Math.random()*CONFIG.mapSize, Math.random()*CONFIG.mapSize, Math.random()*50);
+    for (let i = 0; i < counts.deer; i++) spawn('deer', Math.random()*CONFIG.mapSize, Math.random()*CONFIG.mapSize, Math.random()*100);
+    for (let i = 0; i < counts.pred; i++) spawn('predator', Math.random()*CONFIG.mapSize, Math.random()*CONFIG.mapSize, Math.random()*150);
+    for (let i = 0; i < counts.bear; i++) spawn('bear', Math.random()*CONFIG.mapSize, Math.random()*CONFIG.mapSize, Math.random()*200);
+
+    startValues = { grass: counts.grass, herb: counts.herb, deer: counts.deer, pred: counts.pred, bear: counts.bear, water: counts.water };
+    ['grass','herb','deer','pred','bear','water'].forEach(k => {
+        document.getElementById(`start-${k}`).textContent = startValues[k];
+    });
+
+
+    document.getElementById('btn-rain').classList.remove('active');
+    document.getElementById('btn-drought').classList.remove('active');
+    document.getElementById('status-bar').textContent = 'Погода: Ясно';
+    document.getElementById('status-bar').className = 'weather-normal';
+
+    updateUI();
+    updateClimate();
+    for (let i = 0; i < 20; i++) updateHistory();
+}
+
+function resetGame() { loadScenario('mega'); }
+
+
+let rainDrops = [];
+function initRain() {
+    rainDrops = [];
+    for (let i = 0; i < 160; i++) {
+        rainDrops.push({
+            x: Math.random() * cw,
+            y: Math.random() * ch,
+            len: 10 + Math.random() * 18,
+            speed: 10 + Math.random() * 14
+        });
+    }
+}
+
+function drawRain() {
+    if (rainDrops.length === 0) initRain();
+    ctx.strokeStyle = 'rgba(180, 220, 255, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (const d of rainDrops) {
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x - 3, d.y + d.len);
+        d.y += d.speed;
+        d.x -= 1.4;
+        if (d.y > ch) { d.y = -d.len; d.x = Math.random() * cw; }
+        if (d.x < 0) d.x = cw;
+    }
+    ctx.stroke();
+}
+
+function drawAnimals() {
+    const cx = c => offsetX + c * cellSize + cellSize / 2;
+    const cy = c => offsetY + c * cellSize + cellSize / 2;
+
+
+    if (world.herbivores.length) {
+        ctx.fillStyle = '#f1c40f';
+        const r = Math.max(1.5, cellSize * 0.32);
+        for (const h of world.herbivores) {
+            ctx.beginPath();
+            ctx.arc(cx(h.x), cy(h.y), r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    if (world.deer.length) {
+        ctx.fillStyle = '#d35400';
+        const r = Math.max(2, cellSize * 0.42);
+        for (const d of world.deer) {
+            ctx.beginPath();
+            ctx.arc(cx(d.x), cy(d.y), r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    if (world.predators.length) {
+        ctx.fillStyle = '#e74c3c';
+        const r = Math.max(2, cellSize * 0.45);
+        for (const p of world.predators) {
+            ctx.beginPath();
+            ctx.arc(cx(p.x), cy(p.y), r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    if (world.bears.length) {
+        ctx.fillStyle = '#8e44ad';
+        const r = Math.max(2.5, cellSize * 0.6);
+        for (const b of world.bears) {
+            ctx.beginPath();
+            ctx.arc(cx(b.x), cy(b.y), r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+}
+
+function render() {
+
+    ctx.fillStyle = '#0a0e14';
+    ctx.fillRect(0, 0, cw, ch);
+
+    const mapPx = cellSize * CONFIG.mapSize;
+
+
+    ctx.fillStyle = getGroundColor();
+    ctx.fillRect(offsetX, offsetY, mapPx, mapPx);
+
+
+    if (cellSize > 7) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i <= CONFIG.mapSize; i += 10) {
+            const x = offsetX + i * cellSize;
+            ctx.moveTo(x, offsetY);
+            ctx.lineTo(x, offsetY + mapPx);
+            const y = offsetY + i * cellSize;
+            ctx.moveTo(offsetX, y);
+            ctx.lineTo(offsetX + mapPx, y);
+        }
+        ctx.stroke();
+    }
+
+
+    if (world.water.length) {
+        ctx.fillStyle = 'rgba(52, 152, 219, 0.85)';
+        for (const w of world.water) {
+            ctx.fillRect(offsetX + w.x * cellSize, offsetY + w.y * cellSize, cellSize, cellSize);
+        }
+    }
+
+
+    if (world.grass.size) {
+        ctx.fillStyle = '#27ae60';
+        const gs = Math.max(1.5, cellSize * 0.72);
+        const off = (cellSize - gs) / 2;
+        for (const g of world.grass.values()) {
+            ctx.fillRect(offsetX + g.x * cellSize + off, offsetY + g.y * cellSize + off, gs, gs);
+        }
+    }
+
+
+    drawAnimals();
+
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(offsetX, offsetY, mapPx, mapPx);
+
+ 
+    if (world.weather === 'rain') drawRain();
+}
+
+
+canvas.addEventListener('pointerdown', e => {
+    const gx = (e.clientX - offsetX) / cellSize;
+    const gy = (e.clientY - offsetY) / cellSize;
+    if (gx < 0 || gx >= CONFIG.mapSize || gy < 0 || gy >= CONFIG.mapSize) return;
+    if (spawn(currentTool, gx, gy, 0)) updateUI();
+});
+
+
+let lastRender = 0;
+function loop(now) {
+    requestAnimationFrame(loop);
+    if (now - lastRender < 33) return; 
+    lastRender = now;
+    render();
+}
+
+
+resizeCanvas();
+loadScenario('mega');
+requestAnimationFrame(loop);
+setInterval(update, 100);
+</script>
+</body>
+</html>
