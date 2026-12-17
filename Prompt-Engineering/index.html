@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JDM Auto Show · 3D</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: #0b0e14;
+      color: #e0e4f0;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+
+    #bg-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      background: #0b0e14;
+    }
+
+    .bg-city {
+      position: absolute;
+      inset: -5%;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 30%, rgba(255, 60, 120, 0.25), transparent 60%),
+        radial-gradient(ellipse 50% 50% at 80% 20%, rgba(90, 120, 255, 0.30), transparent 60%),
+        radial-gradient(ellipse 70% 50% at 50% 80%, rgba(255, 150, 50, 0.20), transparent 65%),
+        radial-gradient(ellipse 40% 30% at 15% 85%, rgba(0, 220, 200, 0.22), transparent 60%),
+        radial-gradient(ellipse 45% 35% at 90% 75%, rgba(180, 80, 255, 0.22), transparent 60%),
+        linear-gradient(180deg, #0a0d18 0%, #0f0a1a 45%, #150a1c 100%);
+      filter: blur(40px) saturate(140%);
+      animation: bgShift 24s ease-in-out infinite alternate;
+    }
+    @keyframes bgShift {
+      0%   { transform: scale(1.05) translate(0, 0); }
+      50%  { transform: scale(1.12) translate(-2%, 1%); }
+      100% { transform: scale(1.05) translate(2%, -1%); }
+    }
+
+    .bg-kanji {
+      position: absolute;
+      font-family: 'Noto Serif JP', 'Yu Mincho', 'MS Mincho', serif;
+      font-weight: 900;
+      color: rgba(255, 90, 140, 0.10);
+      user-select: none;
+      pointer-events: none;
+      filter: blur(2px);
+      text-shadow: 0 0 30px rgba(255, 90, 140, 0.25);
+      animation: floatKanji 18s ease-in-out infinite;
+    }
+    .bg-kanji.k1 { top: 8%;  left: 6%;   font-size: 180px; color: rgba(255, 80, 130, 0.09); animation-delay: 0s; }
+    .bg-kanji.k2 { top: 55%; left: 3%;   font-size: 140px; color: rgba(90, 150, 255, 0.10); animation-delay: -4s; }
+    .bg-kanji.k3 { top: 15%; right: 5%;  font-size: 220px; color: rgba(255, 150, 60, 0.08); animation-delay: -8s; }
+    .bg-kanji.k4 { bottom: 6%; right: 12%; font-size: 170px; color: rgba(180, 90, 255, 0.09); animation-delay: -12s; }
+    .bg-kanji.k5 { bottom: 18%; left: 40%; font-size: 120px; color: rgba(0, 220, 200, 0.07); animation-delay: -6s; }
+    @keyframes floatKanji {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50%      { transform: translateY(-25px) rotate(2deg); }
+    }
+
+
+    .speed-lines {
+      position: absolute;
+      inset: 0;
+      background-image: repeating-linear-gradient(
+        100deg,
+        transparent 0px,
+        transparent 40px,
+        rgba(255, 80, 140, 0.05) 41px,
+        transparent 42px
+      );
+      filter: blur(3px);
+      animation: speedMove 6s linear infinite;
+      opacity: 0.7;
+    }
+    @keyframes speedMove {
+      from { transform: translateX(-42px); }
+      to   { transform: translateX(0); }
+    }
+
+
+    #bg-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 30%, rgba(5, 8, 15, 0.85) 100%);
+    }
+
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+    }
+
+
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #0b0e14;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.6s;
+      gap: 20px;
+    }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+    .loader-ring {
+      width: 60px; height: 60px;
+      border: 3px solid #1f283b;
+      border-top-color: #ff5a8c;
+      border-right-color: #5a7ad0;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-text {
+      font-size: 13px; color: #8da4d4;
+      letter-spacing: 1.5px; text-transform: uppercase;
+    }
+    #loading-progress {
+      width: 240px; height: 3px;
+      background: #1f283b; border-radius: 3px; overflow: hidden;
+    }
+    #loading-progress-bar {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #ff5a8c, #5a7ad0);
+      transition: width 0.3s; border-radius: 3px;
+    }
+
+
+    .panel {
+      position: fixed;
+      top: 24px; right: 24px;
+      width: 320px;
+      background: rgba(18, 22, 33, 0.75);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-radius: 28px;
+      border: 1px solid rgba(255, 90, 140, 0.20);
+      box-shadow: 0 30px 50px -20px rgba(0, 0, 0, 0.8),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.08),
+                  0 0 40px rgba(255, 80, 140, 0.08);
+      padding: 20px 18px 22px;
+      z-index: 10;
+      color: #dce3f5;
+      max-height: calc(100vh - 48px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #2f3b5c #141a26;
+    }
+    .panel::-webkit-scrollbar { width: 5px; }
+    .panel::-webkit-scrollbar-track { background: #141a26; border-radius: 10px; }
+    .panel::-webkit-scrollbar-thumb { background: #2f3b5c; border-radius: 10px; }
+
+    .panel-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 90, 140, 0.20);
+    }
+    .panel-header h2 {
+      font-size: 15px; font-weight: 500;
+      letter-spacing: 0.6px; text-transform: uppercase;
+      color: #ffb6d0;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.6), 0 0 20px rgba(255, 90, 140, 0.4);
+    }
+    .panel-header .badge {
+      background: linear-gradient(135deg, #ff3c78, #7a4de0);
+      padding: 4px 10px; border-radius: 30px;
+      font-size: 11px; font-weight: 700;
+      color: #ffffff;
+      border: none;
+      box-shadow: 0 0 15px rgba(255, 80, 140, 0.5);
+    }
+
+    .model-nav {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #0f141f; border-radius: 60px;
+      padding: 5px 5px 5px 15px; margin-bottom: 12px;
+      border: 1px solid #262f44;
+    }
+    .model-nav span {
+      font-size: 12px; font-weight: 600; color: #cdddfa;
+      letter-spacing: 0.3px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      max-width: 150px;
+    }
+    .model-nav .index { color: #7089c0; font-weight: 400; margin-right: 4px; }
+    .model-nav button {
+      background: #202a3e; border: none; color: #ffb6d0;
+      width: 32px; height: 32px; border-radius: 40px;
+      font-size: 18px; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.18s;
+      border: 1px solid #334266; flex-shrink: 0;
+    }
+    .model-nav button:hover {
+      background: #2f3e60; color: #ffffff;
+      border-color: #ff5a8c;
+      box-shadow: 0 0 15px rgba(255, 90, 140, 0.5);
+    }
+
+
+    .catalog {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 8px; margin-bottom: 16px;
+    }
+    .catalog-item {
+      background: #0f141f;
+      border: 1px solid #262f44;
+      border-radius: 12px;
+      padding: 10px 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .catalog-item::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255, 60, 120, 0.15), rgba(90, 120, 255, 0.15));
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .catalog-item:hover {
+      border-color: #5a7ad0; background: #161e30;
+    }
+    .catalog-item:hover::before { opacity: 1; }
+    .catalog-item.active {
+      border-color: #ff5a8c;
+      background: #1a2640;
+      box-shadow: 0 0 18px rgba(255, 90, 140, 0.35);
+    }
+    .catalog-item.active::before { opacity: 1; }
+    .catalog-item .car-name {
+      font-size: 9.5px; font-weight: 700;
+      color: #ffd6e6;
+      letter-spacing: 0.3px;
+      line-height: 1.3;
+      position: relative;
+      z-index: 1;
+    }
+    .catalog-item .car-icon {
+      font-size: 20px; margin-bottom: 3px; display: block;
+      position: relative; z-index: 1;
+    }
+
+    .control-group { margin-bottom: 16px; }
+    .control-group label {
+      display: flex; justify-content: space-between;
+      font-size: 12px; font-weight: 500;
+      color: #a4b6e0; letter-spacing: 0.3px;
+      margin-bottom: 6px; text-transform: uppercase;
+    }
+    .control-group label span.value {
+      color: #ffd6e6; font-weight: 600;
+      background: #1b2233; padding: 2px 8px;
+      border-radius: 30px; font-size: 11px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none; width: 100%; height: 4px;
+      background: #1f283b; border-radius: 4px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: linear-gradient(135deg, #ff5a8c, #7a4de0);
+      border: 2px solid #ffffff33;
+      box-shadow: 0 0 10px rgba(255, 90, 140, 0.7);
+      cursor: pointer; transition: 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      box-shadow: 0 0 18px rgba(255, 90, 140, 1);
+    }
+
+    .light-section {
+      margin-top: 20px;
+      border-top: 1px solid rgba(255, 90, 140, 0.2);
+      padding-top: 16px;
+    }
+    .light-section h3 {
+      font-size: 11px; text-transform: uppercase;
+      letter-spacing: 1px; color: #ff9ab8;
+      margin-bottom: 14px; font-weight: 600;
+    }
+    .light-slider {
+      display: flex; align-items: center; gap: 12px;
+      margin-bottom: 12px;
+    }
+    .light-slider .light-label {
+      width: 60px; font-size: 12px;
+      color: #b0c1e8; font-weight: 500;
+    }
+    .light-slider input { flex: 1; }
+    .light-slider .light-val {
+      width: 36px; font-size: 11px; color: #d3dfff;
+      background: #1b2233; padding: 2px 6px;
+      border-radius: 20px; text-align: center;
+    }
+
+    .footer-note {
+      margin-top: 18px; font-size: 10px;
+      color: #55688f; text-align: center;
+      letter-spacing: 0.5px; text-transform: uppercase;
+      border-top: 1px solid #1f283b; padding-top: 14px;
+    }
+
+    .status {
+      position: fixed; bottom: 24px; left: 24px;
+      background: rgba(10, 14, 22, 0.75);
+      backdrop-filter: blur(10px);
+      padding: 8px 18px; border-radius: 40px;
+      font-size: 12px; color: #8da4d4;
+      border: 1px solid rgba(255, 90, 140, 0.25);
+      z-index: 10; font-weight: 500;
+      letter-spacing: 0.4px;
+      box-shadow: 0 0 20px rgba(255, 90, 140, 0.15);
+    }
+    .status .highlight { color: #7affa0; font-weight: 700; text-shadow: 0 0 8px #7affa0; }
+
+    @media (max-width: 680px) {
+      .panel {
+        width: calc(100% - 32px);
+        top: 16px; right: 16px; left: 16px;
+        max-height: 50vh;
+      }
+      .bg-kanji.k1 { font-size: 100px; }
+      .bg-kanji.k3 { font-size: 130px; }
+      .bg-kanji.k4 { font-size: 100px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="bg-layer">
+    <div class="bg-city"></div>
+    <div class="speed-lines"></div>
+    <div class="bg-kanji k1">走</div>
+    <div class="bg-kanji k2">速</div>
+    <div class="bg-kanji k3">車</div>
+    <div class="bg-kanji k4">夢</div>
+    <div class="bg-kanji k5">夜</div>
+  </div>
+  <div id="bg-vignette"></div>
+
+  <div id="loading">
+    <div class="loader-ring"></div>
+    <div id="loading-text">Загрузка моделей...</div>
+    <div id="loading-progress"><div id="loading-progress-bar"></div></div>
+  </div>
+
+  <div id="canvas-container"></div>
+
+
+  <div class="panel">
+    <div class="panel-header">
+      <h2>JDM Auto Show</h2>
+      <div class="badge">3D</div>
+    </div>
+
+    <div class="model-nav">
+      <span><span class="index">МОДЕЛЬ</span> <span id="model-name">SILVIA S13</span></span>
+      <div style="display: flex; gap: 6px;">
+        <button id="prev-model">←</button>
+        <button id="next-model">→</button>
+      </div>
+    </div>
+
+    <div class="catalog" id="catalog"></div>
+
+    <div class="control-group">
+      <label>Угол камеры <span class="value" id="angle-val">0°</span></label>
+      <input type="range" id="angle" min="-180" max="180" value="0" step="1">
+    </div>
+    <div class="control-group">
+      <label>Дистанция <span class="value" id="dist-val">3.5 м</span></label>
+      <input type="range" id="distance" min="1.8" max="6.0" value="3.5" step="0.1">
+    </div>
+    <div class="control-group">
+      <label>Поворот подиума <span class="value" id="podium-val">0°</span></label>
+      <input type="range" id="podium" min="-45" max="45" value="0" step="1">
+    </div>
+
+    <div class="light-section">
+      <h3>Освещение сцены</h3>
+      <div class="light-slider">
+        <span class="light-label">Key</span>
+        <input type="range" id="key" min="0" max="5" value="2.8" step="0.1">
+        <span class="light-val" id="key-val">2.8</span>
+      </div>
+      <div class="light-slider">
+        <span class="light-label">Fill</span>
+        <input type="range" id="fill" min="0" max="3" value="1.1" step="0.1">
+        <span class="light-val" id="fill-val">1.1</span>
+      </div>
+      <div class="light-slider">
+        <span class="light-label">Rim</span>
+        <input type="range" id="rim" min="0" max="4" value="2.0" step="0.1">
+        <span class="light-val" id="rim-val">2.0</span>
+      </div>
+      <div class="light-slider">
+        <span class="light-label">Окруж.</span>
+        <input type="range" id="env" min="0" max="2.5" value="1.0" step="0.1">
+        <span class="light-val" id="env-val">1.0</span>
+      </div>
+      <div class="light-slider">
+        <span class="light-label">Экспоз.</span>
+        <input type="range" id="exposure" min="0.4" max="2.0" value="1.0" step="0.1">
+        <span class="light-val" id="exposure-val">1.0</span>
+      </div>
+      <div class="light-slider">
+        <span class="light-label">Фон</span>
+        <input type="range" id="bg" min="0" max="2.0" value="1.0" step="0.1">
+        <span class="light-val" id="bg-val">1.0</span>
+      </div>
+    </div>
+    <div class="footer-note">JDM · 走り屋 · 夜の街</div>
+  </div>
+
+  <div class="status">
+    <span class="highlight">●</span> Сцена готова · <span id="model-status">SILVIA S13</span>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    scene.background = null;
+
+    scene.fog = new THREE.FogExp2(0x0b0e14, 0.035);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(4, 2.2, 5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.zoomSpeed = 0.8;
+    controls.rotateSpeed = 0.8;
+    controls.target.set(0, 0.8, 0);
+    controls.maxPolarAngle = Math.PI / 2.1;
+    controls.minDistance = 2.0;
+    controls.maxDistance = 10.0;
+
+    const keyLight = new THREE.DirectionalLight(0xffd0e0, 2.8);
+    keyLight.position.set(3, 5, 4);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 20;
+    scene.add(keyLight);
+
+
+    const fillLight = new THREE.DirectionalLight(0x9ec0ff, 1.1);
+    fillLight.position.set(-3, 2, 3);
+    scene.add(fillLight);
+
+  
+    const rimLight = new THREE.DirectionalLight(0xc07aff, 2.0);
+    rimLight.position.set(-2, 3, -5);
+    scene.add(rimLight);
+
+
+    const ambientLight = new THREE.AmbientLight(0x3a2a55, 1.0);
+    scene.add(ambientLight);
+
+   
+    const envLight = new THREE.HemisphereLight(0x6a4a8a, 0x1a0a20, 0.8);
+    scene.add(envLight);
+
+
+    const neon1 = new THREE.PointLight(0xff3c78, 1.5, 8, 2);
+    neon1.position.set(3, 1.2, 3);
+    scene.add(neon1);
+    const neon2 = new THREE.PointLight(0x3c78ff, 1.5, 8, 2);
+    neon2.position.set(-3, 1.2, -3);
+    scene.add(neon2);
+    const neon3 = new THREE.PointLight(0xffb03c, 1.0, 6, 2);
+    neon3.position.set(-3, 1.0, 3);
+    scene.add(neon3);
+
+   
+    const podiumGroup = new THREE.Group();
+    scene.add(podiumGroup);
+
+    const podiumMat = new THREE.MeshStandardMaterial({
+      color: 0x1a1e2e, roughness: 0.35, metalness: 0.85,
+      emissive: new THREE.Color(0x20122a)
+    });
+    const podiumBase = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.15, 64), podiumMat);
+    podiumBase.position.y = 0.05;
+    podiumBase.receiveShadow = true;
+    podiumGroup.add(podiumBase);
+
+
+    const edgeMat = new THREE.MeshStandardMaterial({
+      color: 0xff5a8c,
+      emissive: new THREE.Color(0xff2a6c),
+      emissiveIntensity: 1.5,
+      roughness: 0.2, metalness: 0.9
+    });
+    const edgeRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.04, 16, 100), edgeMat);
+    edgeRing.rotation.x = Math.PI / 2;
+    edgeRing.position.y = 0.13;
+    podiumGroup.add(edgeRing);
+
+
+    const edgeRing2 = new THREE.Mesh(
+      new THREE.TorusGeometry(2.42, 0.015, 12, 100),
+      new THREE.MeshStandardMaterial({
+        color: 0x5a7ad0, emissive: new THREE.Color(0x2a4a90),
+        emissiveIntensity: 1.2, roughness: 0.3, metalness: 0.9
+      })
+    );
+    edgeRing2.rotation.x = Math.PI / 2;
+    edgeRing2.position.y = 0.17;
+    podiumGroup.add(edgeRing2);
+
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(15, 64),
+      new THREE.MeshStandardMaterial({
+        color: 0x0a0d18, roughness: 0.5, metalness: 0.6,
+        emissive: new THREE.Color(0x080a14)
+      })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.01;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+
+    const gridHelper = new THREE.GridHelper(30, 30, 0x5a3a7a, 0x1a1a2e);
+    gridHelper.position.y = 0.001;
+    scene.add(gridHelper);
+
+
+    const CAR_CONFIG = [
+      {
+        id: 'silvia',
+        name: 'SILVIA S13',
+        icon: '🏎️',
+        file: 'low_poly_d-lux_silvia_s13.glb',
+        scale: 1.0, yOffset: 0.0, rotation: 0
+      },
+      {
+        id: 'mark2',
+        name: 'MARK II JZX100',
+        icon: '🚗',
+        file: 'toyota_mark_2_jzx100.glb',
+        scale: 1.0, yOffset: 0.0, rotation: 0
+      },
+      {
+        id: '240sx',
+        name: 'NISSAN 240SX',
+        icon: '🏁',
+        file: 'nissan_240sx_free.glb',
+        scale: 1.0, yOffset: 0.0, rotation: 0
+      },
+      {
+        id: 'altezza',
+        name: 'ALTEZZA SXE10',
+        icon: '⚡',
+        file: 'toyota_altezza_sxe10_bdb_-_gamerender_ready.glb',
+        scale: 1.0, yOffset: 0.0, rotation: 0
+      }
+    ];
+
+    const loadedModels = [];
+    let currentIndex = 0;
+    let totalToLoad = CAR_CONFIG.length;
+    let loadedCount = 0;
+
+    const loadingEl = document.getElementById('loading');
+    const loadingText = document.getElementById('loading-text');
+    const loadingBar = document.getElementById('loading-progress-bar');
+
+    function updateProgress() {
+      const pct = Math.round((loadedCount / totalToLoad) * 100);
+      loadingBar.style.width = pct + '%';
+      loadingText.textContent = `Загрузка моделей... ${pct}%`;
+    }
+
+    const loader = new GLTFLoader();
+
+    function loadModel(config) {
+      return new Promise((resolve) => {
+        loader.load(
+          config.file,
+          (gltf) => {
+            const model = gltf.scene;
+
+         
+            const box = new THREE.Box3().setFromObject(model);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const maxDim = Math.max(size.x, size.z);
+            const desired = 3.2;
+            const autoScale = desired / maxDim;
+            model.scale.setScalar(autoScale * config.scale);
+
+            const box2 = new THREE.Box3().setFromObject(model);
+            const center = new THREE.Vector3();
+            box2.getCenter(center);
+            model.position.x -= center.x;
+            model.position.z -= center.z;
+            model.position.y -= box2.min.y;
+            model.position.y += config.yOffset;
+            model.rotation.y = config.rotation;
+
+            model.traverse((child) => {
+              if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+                if (child.material) {
+                  const mats = Array.isArray(child.material) ? child.material : [child.material];
+                  mats.forEach(m => { if (m.isMeshStandardMaterial) m.envMapIntensity = 1.2; });
+                }
+              }
+            });
+
+            podiumGroup.add(model);
+            model.visible = false;
+            loadedModels.push({ group: model, config });
+            loadedCount++;
+            updateProgress();
+            resolve();
+          },
+          undefined,
+          (error) => {
+            console.error('Ошибка загрузки модели:', config.file, error);
+            loadingText.textContent = `Не найдена: ${config.file}`;
+            loadedCount++;
+            updateProgress();
+            resolve();
+          }
+        );
+      });
+    }
+
+    Promise.all(CAR_CONFIG.map(loadModel)).then(() => {
+      renderCatalog();
+      setTimeout(() => {
+        loadingEl.classList.add('hidden');
+        if (loadedModels.length > 0) showModel(0);
+        else document.getElementById('model-status').textContent = 'Нет моделей';
+      }, 400);
+    });
+
+  
+    const modelNameEl = document.getElementById('model-name');
+    const modelStatusEl = document.getElementById('model-status');
+    const catalogEl = document.getElementById('catalog');
+
+    function renderCatalog() {
+      catalogEl.innerHTML = '';
+      loadedModels.forEach((m, i) => {
+        const item = document.createElement('div');
+        item.className = 'catalog-item' + (i === currentIndex ? ' active' : '');
+        item.innerHTML = `<span class="car-icon">${m.config.icon}</span><div class="car-name">${m.config.name}</div>`;
+        item.addEventListener('click', () => showModel(i));
+        catalogEl.appendChild(item);
+      });
+    }
+
+    function showModel(index) {
+      if (index < 0 || index >= loadedModels.length) return;
+      currentIndex = index;
+      loadedModels.forEach((m, i) => { m.group.visible = (i === index); });
+      const config = loadedModels[index].config;
+      modelNameEl.textContent = config.name;
+      modelStatusEl.textContent = config.name;
+      document.querySelectorAll('.catalog-item').forEach((el, i) => {
+        el.classList.toggle('active', i === index);
+      });
+    }
+
+    document.getElementById('prev-model').addEventListener('click', () => {
+      if (!loadedModels.length) return;
+      showModel((currentIndex - 1 + loadedModels.length) % loadedModels.length);
+    });
+    document.getElementById('next-model').addEventListener('click', () => {
+      if (!loadedModels.length) return;
+      showModel((currentIndex + 1) % loadedModels.length);
+    });
+
+ 
+    const angleSlider = document.getElementById('angle');
+    const angleVal = document.getElementById('angle-val');
+    const distSlider = document.getElementById('distance');
+    const distVal = document.getElementById('dist-val');
+    const podiumSlider = document.getElementById('podium');
+    const podiumVal = document.getElementById('podium-val');
+
+    function updateCameraFromSliders() {
+      const angleDeg = parseFloat(angleSlider.value);
+      const dist = parseFloat(distSlider.value);
+      const angleRad = THREE.MathUtils.degToRad(angleDeg);
+      const targetY = 0.8;
+      camera.position.set(
+        Math.sin(angleRad) * dist,
+        targetY + 1.2,
+        Math.cos(angleRad) * dist
+      );
+      controls.target.set(0, targetY, 0);
+      controls.update();
+      angleVal.textContent = angleDeg + '°';
+      distVal.textContent = dist.toFixed(1) + ' м';
+    }
+    angleSlider.addEventListener('input', updateCameraFromSliders);
+    distSlider.addEventListener('input', updateCameraFromSliders);
+    updateCameraFromSliders();
+
+    podiumSlider.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      podiumGroup.rotation.y = THREE.MathUtils.degToRad(val);
+      podiumVal.textContent = val + '°';
+    });
+
+ 
+    const keySlider = document.getElementById('key');
+    const keyVal = document.getElementById('key-val');
+    const fillSlider = document.getElementById('fill');
+    const fillVal = document.getElementById('fill-val');
+    const rimSlider = document.getElementById('rim');
+    const rimVal = document.getElementById('rim-val');
+    const envSlider = document.getElementById('env');
+    const envVal = document.getElementById('env-val');
+    const exposureSlider = document.getElementById('exposure');
+    const exposureVal = document.getElementById('exposure-val');
+    const bgSlider = document.getElementById('bg');
+    const bgVal = document.getElementById('bg-val');
+
+    keySlider.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      keyLight.intensity = v; keyVal.textContent = v.toFixed(1);
+    });
+    fillSlider.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      fillLight.intensity = v; fillVal.textContent = v.toFixed(1);
+    });
+    rimSlider.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      rimLight.intensity = v; rimVal.textContent = v.toFixed(1);
+    });
+    envSlider.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      ambientLight.intensity = v;
+      envLight.intensity = v * 0.8;
+      envVal.textContent = v.toFixed(1);
+    });
+    exposureSlider.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      renderer.toneMappingExposure = v;
+      exposureVal.textContent = v.toFixed(1);
+    });
+    bgSlider.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      // Управляем яркостью размытого фонового слоя
+      const bgLayer = document.getElementById('bg-layer');
+      bgLayer.style.filter = `brightness(${v}) saturate(${1 + (v - 1) * 0.3})`;
+      bgVal.textContent = v.toFixed(1);
+    });
+
+  
+    function animate() {
+      requestAnimationFrame(animate);
+     
+      const t = performance.now() * 0.001;
+      neon1.intensity = 1.5 + Math.sin(t * 1.2) * 0.3;
+      neon2.intensity = 1.5 + Math.sin(t * 0.9 + 1) * 0.3;
+      neon3.intensity = 1.0 + Math.sin(t * 1.5 + 2) * 0.2;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
